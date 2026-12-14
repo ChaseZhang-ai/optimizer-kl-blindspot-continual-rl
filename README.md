@@ -14,7 +14,7 @@
 
 ## CPU reproduction
 
-Use Linux and Python 3.14. Once dependencies are installed, the entire CPU path runs offline without a GPU, model weights, or benchmark downloads.
+For the strict numerical check, use x86-64 Linux with AVX2 and FMA, Python 3.14 and the locked PyPI wheels. Once dependencies are installed, the entire CPU path runs offline without a GPU, model weights, or benchmark downloads. See [CPU sensitivity](docs/evidence.md#cpu-sensitivity) for other processors.
 
 ```bash
 git clone https://github.com/ChaseZhang-ai/optimizer-kl-blindspot-continual-rl.git
@@ -30,7 +30,7 @@ The replay runs a new **ten-seed, five-task simulation**, recomputes paired stat
 | Goal | Command |
 |---|---|
 | Check input hashes with standard Python alone | `python reproduce.py --check` |
-| Run six regression and error-detection tests | `python -m unittest discover -s tests -v` |
+| Run seven regression and error-detection tests | `python -m unittest discover -s tests -v` |
 | Check plots with Poppler | `python analysis/check_plots.py` |
 | Build the paper with TeX Live | `python analysis/build_paper.py` |
 | Print a command for the missing run | `python experiments/run.py q25_3b_jmadam_s42` |

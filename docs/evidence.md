@@ -28,6 +28,22 @@ The original per-item JSON for `q25_3b_jmadam_s42` was absent from the archive. 
 - The controlled benchmark uses a 200 × 4 linear policy, five tasks, 60 steps per task and eight actions sampled per prompt. Ten seeds generate the tasks and matched rollout streams. The model is separate from the LLM experiments.
 - The archived plotting script predated the final manuscript. Figure 1 was updated to use total sampled quadratic forgetting in the center panel. Figure 4 was reimplemented from the matrices and printed row, with asterisks showing its provenance. Figures 2, 3 and 5 match the original 1,100-pixel renderings. The [original five PDFs](../paper/figures/) are included.
 
+## CPU sensitivity
+
+Small changes in matrix products can change the sampled actions in this online simulation. On a single x86-64 host, changing only the OpenBLAS kernel from Haswell to Nehalem changed final EWC accuracy at λ = 10 from 43.2% to 42.6% for task seed 1005 and rollout seed 2005. The ten-seed mean changed from 41.51% to 41.45%. The other 99 method–seed pairs agreed to within 1e-13 in the four reported metrics in this comparison.
+
+The [replay entry point](../reproduce.py) pins the single-threaded Haswell OpenBLAS kernel and limits NumPy SIMD dispatch to x86-64-v3 for the simulation subprocess on Linux x86-64 when every visible CPU advertises AVX2 and FMA. Use the PyPI NumPy wheel in the lock file. The simulation still runs all 100 trajectories from scratch. No table values, random seeds, or comparison tolerances are changed. On other CPUs the program uses native dispatch and still checks the results strictly. A different trajectory can therefore fail the check. This issue is specific to the simulation and does not affect the archived LLM outcomes.
+
+To inspect kernel sensitivity on a compatible x86-64 host, run the simulator directly in two separate output directories. Compare `t5_per_seed.json` in the two directories. The seed at index `i` uses task seed `1000 + i` and rollout seed `2000 + i`.
+
+```bash
+for kernel in Haswell Nehalem; do
+  OPENBLAS_NUM_THREADS=1 OPENBLAS_CORETYPE="$kernel" \
+    NPY_DISABLE_CPU_FEATURES=X86_V4,AVX512_ICL,AVX512_SPR \
+    JM_OUTPUT="build/$kernel" python analysis/simulation.py
+done
+```
+
 ## Checks and rebuilding
 
 The reproduction entry point checks [SHA-256 hashes](../SHA256SUMS) for every file under `paper/`, `data/` and `reference/`. A checksum establishes file integrity. Numerical tests check agreement with the archive. Neither establishes the provenance of a training run independently of the supplied measurements.

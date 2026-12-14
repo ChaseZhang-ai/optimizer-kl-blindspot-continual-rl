@@ -14,6 +14,15 @@ from run import catalogue, command
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_kernel_checks_every_cpu(self):
+        from reproduce import supports_replay_kernel
+
+        cpu = "flags\t: avx avx2 fma\n"
+        self.assertTrue(supports_replay_kernel(cpu + cpu))
+        self.assertFalse(supports_replay_kernel(""))
+        self.assertFalse(supports_replay_kernel(cpu + "flags: avx fma\n"))
+        self.assertFalse(supports_replay_kernel("flags: avx avx2\n"))
+
     def test_input_manifest(self):
         integrity()
 
@@ -21,17 +30,15 @@ class ArtifactTests(unittest.TestCase):
         configs = catalogue()
         self.assertEqual(len(configs), 40)
         self.assertEqual(len({d["output"] for d in configs.values()}), 40)
-        for tag, d in configs.items():
+        for d in configs.values():
             self.assertIn(d["script"], command(d)[2])
             self.assertTrue(d["output"].startswith("build/fresh/"))
 
     def test_mbpp_requires_isolation(self):
-        with patch("mbpp_runner.shutil.which", return_value=None):
-            with self.assertRaises(RuntimeError):
-                mbpp_runner.preflight()
-        with patch("mbpp_runner._worker", return_value=True):
-            with self.assertRaises(RuntimeError):
-                mbpp_runner.preflight()
+        with patch("mbpp_runner.shutil.which", return_value=None), self.assertRaises(RuntimeError):
+            mbpp_runner.preflight()
+        with patch("mbpp_runner._worker", return_value=True), self.assertRaises(RuntimeError):
+            mbpp_runner.preflight()
 
     def test_accuracy_and_bwt(self):
         from four_task import metrics
