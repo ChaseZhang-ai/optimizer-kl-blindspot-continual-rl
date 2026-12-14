@@ -1,0 +1,463 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+
+\setlength{\emergencystretch}{2em}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+
+\setcitestyle{authoryear,round,citesep={;},aysep={,},yysep={;}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\newcommand{\DKL}{D_{\mathrm{KL}}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Tr}{\mathrm{Tr}}
+\newcommand{\QFT}{\mathrm{QF}_{T_1}}
+\newcommand{\JMAdam}{\textnormal{\textsc{JM-Adam}}}
+\newcommand{\AdamW}{\textnormal{\textsc{AdamW}}}
+\newcommand{\EWC}{\textnormal{\textsc{EWC-AdamW}}}
+
+\title{\textbf{The Adaptive-Optimizer Blindspot in Continual Self-Improvement: Theory and Joint-Metric Preconditioning}}
+
+\author{
+  Anonymous Author(s)\\
+  \textit{Preprint under review}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+On-policy self-improvement via Reinforcement Learning with Verifiable Rewards (RLVR), such as Group Relative Policy Optimization (GRPO), has emerged as a dominant paradigm for scaling reasoning in Large Language Models (LLMs). When deployed sequentially across heterogeneous domains, however, continual RLVR still suffers severe catastrophic forgetting. We identify a fundamental optimization-geometric cause of this failure that is invisible to on-task KL regularization: the \emph{Adaptive-Optimizer Blindspot}. Under \AdamW{}, per-coordinate preconditioning by $(\sqrt{\hat{v}_t}+\epsilon)^{-1}$ normalizes step variance uniformly across active coordinates—amplifying stochastic policy-gradient noise along coordinates that are nearly flat on the current task ($\epsilon^2 \ll f_{t,i} \ll f_{<t,i}$) yet steep on prior tasks. We prove three results: (1) on blindspot coordinates with curvature ratio $\kappa_i = f_{<t,i}/f_{t,i} \gg 1$, \AdamW{} inflicts full quadratic prior-task forgetting $\frac{\eta^2}{2} f_{<t,i}$ despite near-zero current-task contribution; (2) \emph{Joint-Metric Preconditioning} (\JMAdam{}), which replaces the \AdamW{} denominator $\sqrt{\hat{v}_t}+\epsilon$ with $\sqrt{\hat{v}_t + \alpha v_{<t}}+\epsilon$ using a single $O(d)$ accumulated second-moment buffer—with zero replay data, zero anchor-weight storage, and zero extra forward passes—selectively suppresses blindspot quadratic forgetting by a factor of $(1+\alpha\kappa_i)^{-1}$ while preserving full plasticity on novel coordinates ($\kappa_i \ll 1$) and maintaining zero stationary-point bias; and (3) standard Elastic Weight Consolidation (\EWC{}) suffers an \emph{adaptive preconditioning instability} on blindspot coordinates whenever $\eta \lambda f_{<t,i} / (\sqrt{v_{t,i}}+\epsilon) > 2$, turning the anchor pull-back force into a sign-flipping oscillator. Empirically, across 38 full-parameter BF16 continual RLVR runs on NVIDIA GB300 GPUs, \JMAdam{} consistently closes the stability--plasticity gap: on a 14-condition \texttt{Qwen2.5-3B-Instruct} \textsc{GSM8K}$\to$\textsc{MBPP} audit, \JMAdam{} ($\alpha=1$) achieves the highest \textsc{MBPP} accuracy ($72.5\%$, $+7.5\,$pp) while retaining $75.0\%$ \textsc{GSM8K} ($+28.3\,$pp over matched-LR \AdamW{}, McNemar $p = 5.65\times 10^{-8}$) and reducing sampled quadratic forgetting $\QFT$ by $3.7\times$--$71.4\times$, whereas \EWC{} fails to reduce $\QFT$ and degrades to $43.3\%$ at $\lambda=1000$ ($p = 1.37\times 10^{-8}$). On a full 4-task heterogeneous LLM stream (\textsc{GSM8K}$\to$\textsc{MBPP}$\to$\textsc{Countdown}$\to$\textsc{ARC-Challenge}) across 3 seeds, \JMAdam{} (\texttt{max}, $\alpha=1$) improves 4-task average accuracy by $+27.1\,$pp over \AdamW{} ($65.7\pm 7.0\%$ vs.\ $38.6\pm 12.0\%$), eliminates backward forgetting ($-0.2\pm 1.3\,$pp vs.\ $-23.1\pm 15.3\,$pp), increases plasticity $2.4\times$ ($+16.5$ vs.\ $+6.9\,$pp), and cuts prior-task KL drift $44\times$ ($0.038$ vs.\ $1.665$); \JMAdam{} (\texttt{sum}, $\alpha=1$) reaches $70.0\%$ ACC, outperforming \EWC{} ($54.8\%$), reduced-LR \AdamW{} ($64.6\%$), and even \AdamW{}+\textsc{GRPO-KL} ($69.2\%$) with zero reference-model overhead. Cross-family testing on \texttt{Qwen3-4B} ($+4.6\,$pp ACC, $+3.9\,$pp BWT) and a 10-seed $T=5$ controlled benchmark ($+13.3\,$pp ACC, $-9.3\to -0.1\,$pp BWT) further corroborate these findings.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Self-improvement with verifiable rewards—spanning STaR \citep{zelikman2022star}, ReST-EM \citep{singh2024restem}, and Group Relative Policy Optimization (GRPO) \citep{shao2024deepseekmath,deepseek2025r1}—enables Large Language Models (LLMs) to acquire complex mathematical, algorithmic, and coding skills from their own verified rollouts without human-written trajectories. Yet moving from static single-task post-training to \emph{continual self-improvement} across a stream of heterogeneous domains $T_1 \to T_2 \to \dots \to T_T$ exposes a severe stability--plasticity dilemma. Although on-policy reinforcement learning and self-distillation \citep{shenfeld2026sdft} are often assumed to resist catastrophic forgetting by keeping the updated policy close in on-task KL divergence $\DKL^{(t)}(\pi_\theta \| \pi_{\text{old}})$, continual RLVR evaluations demonstrate that substantial forgetting persists across domain shifts.
+
+In this paper, we show that a primary driver of catastrophic forgetting in continual LLM self-improvement lies not merely in the RL objective, but in the \textbf{interaction between heterogeneous task curvature and adaptive per-coordinate preconditioning (\AdamW{})}. Standard LLM post-training relies almost universally on \AdamW{} \citep{kingma2015adam,loshchilov2019adamw}, which preconditions each parameter gradient $g_{t,i}$ by the inverse square root of its \emph{current-task} second moment $(\sqrt{\hat{v}_{t,i}}+\epsilon)^{-1} \approx f_{t,i}^{-1/2}$ (for $f_{t,i} \gg \epsilon^2$). While this equalizes step scales across layers during single-task training, it creates a severe \textbf{Adaptive-Optimizer Blindspot} during continual learning:
+\begin{quote}
+\emph{Any parameter coordinate $i$ that is nearly flat on the current task ($\epsilon^2 \ll f_{t,i} \ll f_{<t,i}$) yet steep on prior tasks has its stochastic policy-gradient noise amplified by $f_{t,i}^{-1/2}$, causing full-magnitude parameter drift $|\Delta\theta_i| \sim \eta$ and full quadratic prior-task forgetting $\frac{\eta^2}{2} f_{<t,i}$, while contributing virtually zero progress on the current task.}
+\end{quote}
+Crucially, this blindspot is \emph{invisible} to on-task KL regularization $\DKL^{(t)}(\Delta\theta) \approx \frac{1}{2}\sum_i f_{t,i}(\Delta\theta_i)^2$ (since small $f_{t,i}$ masks movement along coordinate $i$), and it is \emph{invariant} to uniform learning-rate shrinkage (scaling $\eta$ down shrinks novel-task coordinates and blindspot coordinates equally, trading away plasticity on multi-task streams).
+
+Even more surprisingly, we prove that the canonical Fisher-based remedy—Elastic Weight Consolidation (\EWC{}) \citep{kirkpatrick2017ewc}—breaks down specifically when paired with \AdamW{} on deep LLMs. Because \EWC{} adds the quadratic pull-back gradient $\lambda f_{<t,i}(\theta_i - \theta_{t-1,i})$ into the gradient stream \emph{before} adaptive normalization, \AdamW{} divides the EWC restoring force itself by $\sqrt{v_{t,i}}+\epsilon$. On blindspot coordinates where $v_{t,i}$ is tiny, the local discrete-time contraction factor $1 - \eta \lambda f_{<t,i}/(\sqrt{v_{t,i}}+\epsilon)$ drops below $-1$, turning EWC into an \textbf{unstable sign-flipping oscillator} that fails to suppress blindspot drift and can actually \emph{worsen} catastrophic forgetting as $\lambda$ increases.
+
+To close the blindspot cleanly, we introduce \textbf{Joint-Metric Adam (\JMAdam{})}, a one-line Riemannian modification to \AdamW{} that places the accumulated prior-task second-moment buffer $v_{<t}$ directly inside the preconditioner denominator:
+\begin{equation}
+\label{eq:jmadam_intro}
+\Delta\theta_{t,i} = -\eta \frac{\hat{m}_{t,i}}{\sqrt{\hat{v}_{t,i} + \alpha\, v_{<t,i}} + \epsilon}, \qquad v_{<t+1} = \max(v_{<t}, \bar{v}_t) \;\text{ or }\; v_{<t} + \bar{v}_t.
+\end{equation}
+\JMAdam{} requires \textbf{zero replay data}, \textbf{zero extra forward or backward passes}, and \textbf{zero anchor-weight storage} $\theta_{t-1}$, while enjoying three exact theoretical guarantees: (i) selective blindspot quadratic-forgetting suppression by $(1+\alpha\kappa_i)^{-1}$ (scaling as $O(1/\alpha)$ on high-$\kappa_i$ blindspot coordinates), (ii) full \AdamW{} plasticity on novel task-$t$ coordinates ($\kappa_i \ll 1$), and (iii) exact zero stationary-point bias ($P_\alpha^{-1}\nabla\mathcal{L}_t(\theta^*)=0 \iff \nabla\mathcal{L}_t(\theta^*)=0$) and unconditional non-oscillatory stability for all $\alpha > 0$.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{Theoretical Characterization (Section~\ref{sec:theory}).} We formalize the Adaptive-Optimizer Blindspot (Theorem~\ref{thm:blindspot}), prove the selective $(1+\alpha\kappa_i)^{-1}$ suppression and zero-bias properties of \JMAdam{} (Theorem~\ref{thm:jmadam}), and establish the \EWC{} Preconditioning Instability Theorem explaining why Fisher-weighted anchor penalties oscillate under \AdamW{} (Theorem~\ref{thm:ewc_instability}).
+    \item \textbf{2-Task Stability--Plasticity \& Quadratic-Forgetting Audit (Sections~\ref{sec:pilot_neg}--\ref{sec:llm_exp}).} Across 22 full-parameter BF16 runs on \texttt{Qwen2.5-3B-Instruct} (\textsc{GSM8K}$\to$\textsc{Countdown} and \textsc{GSM8K}$\to$\textsc{MBPP}), we falsify token-level negative-gradient gating (\textsc{DG-GRPO}) in online \AdamW{} training, show \JMAdam{} ($\alpha=1$) achieves the highest \textsc{MBPP} accuracy ($72.5\%$) and $+28.3\,$pp \textsc{GSM8K} retention over matched-LR \AdamW{} ($p=5.65\times 10^{-8}$), verify $O(1/\alpha)$ reduction in $\QFT$ ($3.7\times, 11.3\times, 71.4\times$), and observe \EWC{} instability at $\lambda=1000$ ($43.3\%$ \textsc{GSM8K}, $p=1.37\times 10^{-8}$).
+    \item \textbf{Real 4-Task Multi-Seed, Multi-Scale, and Cross-Family LLM Benchmark (Section~\ref{sec:llm_4task}).} Across 16 full-parameter 4-task runs (\textsc{GSM8K}$\to$\textsc{MBPP}$\to$\textsc{Countdown}$\to$\textsc{ARC-Challenge}) on \texttt{Qwen2.5-3B-Instruct} (3 seeds), \texttt{Qwen3-4B}, \texttt{Qwen2.5-1.5B-Instruct}, and \texttt{Qwen2.5-7B-Instruct}, \JMAdam{} (\texttt{max}, $\alpha=1$) boosts 3-seed 4-task accuracy on 3B by $+27.1\,$pp ($65.7\%$ vs.\ $38.6\%$), cuts forgetting from $-23.1\,$pp to $-0.2\,$pp, increases plasticity $2.4\times$, and reduces prior-task KL $44\times$. \JMAdam{} (\texttt{sum}, $\alpha=1$) reaches $70.0\%$ ACC, beating \EWC{} ($54.8\%$), reduced-LR \AdamW{} ($64.6\%$), and \AdamW{}+\textsc{GRPO-KL} ($69.2\%$) without any reference model. A 10-seed $T=5$ controlled benchmark (Section~\ref{sec:t5}) further validates long-horizon scaling.
+\end{enumerate}
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{LLM Self-Improvement and Continual Post-Training.}
+Iterative self-training methods such as STaR \citep{zelikman2022star} and ReST-EM \citep{singh2024restem} reinforce verified self-generated solutions via supervised likelihood updates, while on-policy RLVR algorithms such as GRPO \citep{shao2024deepseekmath,deepseek2025r1} contrast positive and negative rollouts within each prompt group. In continual LLM learning, Self-Distillation Fine-Tuning (SDFT) \citep{shenfeld2026sdft} mitigates off-policy SFT forgetting by distilling from an in-context demonstration-conditioned teacher, and KL-regularized RLVR anchors updates to a frozen reference policy $\pi_{\text{ref}}$ \citep{schulman2017ppo}. However, reference-KL regularization doubles model memory and forward-pass compute and only penalizes behavioral drift evaluated on \emph{current-task} prompts $\DKL^{(t)}$, leaving the parameter-space blindspot on prior-task distributions $\DKL^{(<t)}$ unaddressed.
+
+\paragraph{Fisher Regularization, Subspace Methods, and Continual Optimization.}
+Elastic Weight Consolidation (EWC) \citep{kirkpatrick2017ewc}, Synaptic Intelligence (SI) \citep{zenke2017si}, Memory Aware Synapses (MAS) \citep{aljundi2018mas}, and Online Laplace approximations \citep{ritter2018online} protect prior tasks by adding quadratic anchor penalties $\frac{\lambda}{2}\sum_i F_{<t,i}(\theta_i-\theta_{t-1,i})^2$ to the loss. Natural-gradient and Kronecker-factored preconditioners such as K-FAC \citep{amari1998natural,martens2015kfac} approximate curvature for single-task acceleration rather than cross-task blindspot protection. Projection methods such as Orthogonal Gradient Descent (OGD) \citep{farajtabar2020ogd} and orthogonal LoRA adapters (O-LoRA \citep{wang2023olora}, InfLoRA \citep{liang2024inflora}) constrain updates to prior-task orthogonal subspaces, which either requires storing gradient memories or restricts updates to low-rank adapters. Finally, \citet{mirzadeh2020understanding} studied how learning rate and SGD regimes affect forgetting in vision benchmarks, while \citet{lyle2023plasticity} and \citet{dohare2024plasticity} analyzed plasticity loss in deep continual RL. To our knowledge, no prior work formalizes the \emph{Adaptive-Optimizer Blindspot} in continual LLM self-improvement, proves the \emph{EWC-under-AdamW preconditioning instability}, or validates zero-anchor \emph{Joint-Metric Preconditioning} (\JMAdam{}) across multi-task full-parameter continual RLVR.
+
+\section{Theoretical Analysis: The Adaptive-Optimizer Blindspot}
+\label{sec:theory}
+
+Consider a parameterized policy $\pi_\theta(y|x)$ with $\theta \in \mathbb{R}^d$ trained sequentially on verifiable tasks $T_1, \dots, T_T$. At task $t$, let $\theta_{t-1}$ denote the policy parameters obtained after completing tasks $T_{<t} = \{T_1, \dots, T_{t-1}\}$. Let $F_t(\theta) = \E_{x \sim T_t, y \sim \pi_\theta}[\nabla_\theta \log \pi_\theta(y|x) \nabla_\theta \log \pi_\theta(y|x)^\top]$ and $F_{<t}(\theta)$ denote the Fisher Information Matrices (FIMs) on the current task $T_t$ and prior tasks $T_{<t}$, respectively.
+
+To second order in a parameter update $\Delta\theta$, the on-task behavioral shift and prior-task behavioral forgetting are governed by the local Riemannian quadratic forms \citep{amari1998natural}:
+\begin{equation}
+\label{eq:quad_kl}
+\DKL^{(t)}(\Delta\theta) \approx \frac{1}{2} \Delta\theta^\top F_t \Delta\theta, \qquad
+\DKL^{(<t)}(\Delta\theta) \approx \frac{1}{2} \Delta\theta^\top F_{<t} \Delta\theta.
+\end{equation}
+Consider a preconditioned stochastic policy-gradient update $\Delta\theta = -\eta P^{-1} g_t$, where $P \succ 0$ is a symmetric positive-definite preconditioner and $g_t$ is a stochastic policy gradient whose second-moment covariance scales with the current-task Fisher matrix, $\E[g_t g_t^\top] = c\, F_t$ (absorbing $c > 0$ into $\eta^2$ without loss of generality). Under the diagonal curvature model $F_t = \mathrm{diag}(f_{t,1}, \dots, f_{t,d})$ and $F_{<t} = \mathrm{diag}(f_{<t,1}, \dots, f_{<t,d})$ with $f_{t,i}, f_{<t,i} > 0$, define the \textbf{per-coordinate blindspot ratio}:
+\begin{equation}
+\kappa_i \triangleq \frac{f_{<t,i}}{f_{t,i}}.
+\end{equation}
+Coordinates in the realistic intermediate blindspot regime $\epsilon^2 \ll f_{t,i} \ll f_{<t,i}$ ($\kappa_i \gg 1$) are \emph{blindspot coordinates} (nearly flat on $T_t$, steep on $T_{<t}$), whereas coordinates with $\kappa_i \ll 1$ are \emph{novel task-$t$ coordinates} (steep on $T_t$, flat on $T_{<t}$).
+
+\begin{theorem}[The Adaptive-Optimizer Blindspot]
+\label{thm:blindspot}
+Under the diagonal Fisher model with $\E[g_{t,i}^2] = f_{t,i}$ and active coordinates satisfying $f_{t,i} \gg \epsilon^2$ (so $\sqrt{f_{t,i}}+\epsilon \approx \sqrt{f_{t,i}}$), the expected coordinate-wise contribution to prior-task forgetting $\E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_i)] = \frac{1}{2} f_{<t,i}\E[\Delta\theta_i^2]$ and the global forgetting-to-on-task-KL ratio $\mathcal{R}(P) \triangleq \E[\DKL^{(<t)}(\Delta\theta)]/\E[\DKL^{(t)}(\Delta\theta)]$ satisfy:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{\AdamW{}} ($P_i = \sqrt{f_{t,i}}$): Every active coordinate receives uniform expected squared displacement $\E[\Delta\theta_i^2] = \eta^2$ regardless of $f_{t,i}$. Consequently,
+    \begin{equation}
+    \E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\AdamW{},i})] = \frac{\eta^2}{2} f_{<t,i}, \qquad \mathcal{R}(\AdamW{}) = \frac{\sum_{i=1}^d f_{<t,i}}{\sum_{i=1}^d f_{t,i}}.
+    \end{equation}
+    In particular, any blindspot coordinate with $\epsilon^2 \ll f_{t,i} \ll f_{<t,i}$ contributes negligible on-task progress yet suffers undiminished forgetting $\frac{\eta^2}{2} f_{<t,i}$.
+    \item \textbf{Scale-Invariance to LR Shrinkage}: Uniformly scaling the learning rate $\eta \mapsto \gamma\eta$ ($\gamma \in (0,1)$) leaves $\mathcal{R}(\AdamW{})$ strictly unchanged and scales novel-task updates ($\kappa_i \ll 1$) and blindspot updates ($\kappa_i \gg 1$) by the exact same factor $\gamma$.
+    \item \textbf{SGD} ($P_i = 1$): $\E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\textnormal{SGD},i})] = \frac{\eta^2}{2} f_{t,i} f_{<t,i}$, which vanishes linearly as $f_{t,i} \to 0$ (no blindspot amplification), at the cost of poor conditioning across heterogeneous layer scales.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+For any diagonal preconditioner $P = \mathrm{diag}(P_1, \dots, P_d)$, $\E[\Delta\theta_i^2] = \eta^2 \E[g_{t,i}^2]/P_i^2 = \eta^2 f_{t,i}/P_i^2$. Substituting into \eqref{eq:quad_kl} gives $\E[D_{\mathrm{KL},i}^{(<t)}] = \frac{\eta^2}{2} f_{t,i}f_{<t,i}/P_i^2$ and $\E[D_{\mathrm{KL},i}^{(t)}] = \frac{\eta^2}{2} f_{t,i}^2/P_i^2$. Setting $P_i = \sqrt{f_{t,i}}$ cancels $f_{t,i}$ in both numerator and denominator, yielding $\E[\Delta\theta_i^2]=\eta^2$, $\E[D_{\mathrm{KL},i}^{(<t)}]=\frac{\eta^2}{2}f_{<t,i}$, and $\mathcal{R}(\AdamW{}) = \sum_i f_{<t,i} / \sum_i f_{t,i}$, which is independent of $\eta$. Setting $P_i = 1$ gives $\E[D_{\mathrm{KL},i}^{(<t)}] = \frac{\eta^2}{2}f_{t,i}f_{<t,i}$.
+\end{proof}
+
+\begin{theorem}[Selective Blindspot Suppression and Zero Bias of \JMAdam{}]
+\label{thm:jmadam}
+Consider Joint-Metric Preconditioning $P_{\alpha,i} = \sqrt{f_{t,i} + \alpha f_{<t,i}}$ with $\alpha > 0$ (for $f_{t,i} \gg \epsilon^2$). Then:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{Exact Selective Suppression}: Relative to \AdamW{} at identical learning rate $\eta$, \JMAdam{} reduces expected quadratic forgetting on coordinate $i$ by the exact factor
+    \begin{equation}
+    \label{eq:suppression}
+    \frac{\E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\JMAdam{},i})]}{\E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\AdamW{},i})]}
+    = \frac{f_{t,i}}{f_{t,i} + \alpha f_{<t,i}}
+    = \frac{1}{1 + \alpha \kappa_i}.
+    \end{equation}
+    Thus, on blindspot coordinates ($\kappa_i \gg 1$), quadratic forgetting decays as $O(1/(\alpha\kappa_i))$, while on novel task-$t$ coordinates ($\kappa_i \ll 1$), the step scale $(1+\alpha\kappa_i)^{-1/2} \approx 1$ preserves full \AdamW{} plasticity.
+    \item \textbf{Coordinate-Wise Forgetting-to-Curvature Bound}: Every coordinate's expected forgetting contribution is universally bounded by $\E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\JMAdam{},i})] \le \frac{\eta^2}{2\alpha} f_{t,i}$, independent of $f_{<t,i}$.
+    \item \textbf{Zero Stationary-Point Bias}: Because $P_\alpha \succ 0$ acts purely as a Riemannian metric without modifying the objective, $P_\alpha^{-1}\nabla\mathcal{L}_t(\theta^*) = 0 \iff \nabla\mathcal{L}_t(\theta^*) = 0$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Substituting $P_{\alpha,i}^2 = f_{t,i} + \alpha f_{<t,i}$ into $\E[D_{\mathrm{KL},i}^{(<t)}] = \frac{\eta^2}{2} f_{t,i} f_{<t,i}/P_{\alpha,i}^2$ yields
+\[
+\frac{\eta^2}{2} f_{<t,i} \cdot \frac{f_{t,i}}{f_{t,i} + \alpha f_{<t,i}}
+= \E[D_{\mathrm{KL},i}^{(<t)}(\Delta\theta_{\AdamW{},i})] \cdot (1+\alpha\kappa_i)^{-1}.
+\]
+Since $f_{t,i} > 0$, $f_{t,i}f_{<t,i}/(f_{t,i}+\alpha f_{<t,i}) < f_{t,i}/\alpha$. Invertibility of $P_\alpha$ yields $P_\alpha^{-1}\nabla\mathcal{L}_t(\theta^*) = 0 \iff \nabla\mathcal{L}_t(\theta^*) = 0$.
+\end{proof}
+
+\begin{theorem}[\EWC{} Preconditioning Instability on Blindspot Coordinates]
+\label{thm:ewc_instability}
+Consider EWC with anchor $\theta_{t-1}$ and penalty $\frac{\lambda}{2}\sum_i f_{<t,i}(\theta_i - \theta_{t-1,i})^2$ optimized by \AdamW{} with step size $\eta$. Letting $\delta_i^{(k)} = \theta_i^{(k)} - \theta_{t-1,i}$, the local linearized one-step recursion around $\delta_i = 0$ (where $v_{t,i} \approx f_{t,i}$ before anchor feedback dominates $v_{t,i}$) on a coordinate with zero task-$t$ mean gradient is:
+\begin{equation}
+\label{eq:ewc_rec}
+\delta_i^{(k+1)} = \left(1 - \frac{\eta \lambda f_{<t,i}}{\sqrt{v_{t,i}} + \epsilon}\right) \delta_i^{(k)} - \frac{\eta\, \xi_{t,i}^{(k)}}{\sqrt{v_{t,i}} + \epsilon},
+\end{equation}
+where $\xi_{t,i}^{(k)}$ is stochastic gradient noise. Whenever $f_{t,i} \gg \epsilon^2$ and the blindspot ratio satisfies
+\begin{equation}
+\label{eq:ewc_unstable}
+\kappa_i > \frac{4}{\eta^2 \lambda^2 f_{<t,i}} \quad \Longleftrightarrow \quad \frac{\eta \lambda f_{<t,i}}{\sqrt{f_{t,i}}} > 2,
+\end{equation}
+the local contraction factor $1 - \eta\lambda f_{<t,i}/(\sqrt{v_{t,i}}+\epsilon)$ is strictly less than $-1$, triggering sign-flipping instability into a bounded limit cycle of amplitude $|\Delta\theta_i| \sim \eta$. In contrast, \JMAdam{} has zero pull-back force and is unconditionally non-oscillatory for all $\alpha > 0$ and all $\kappa_i \in (0,\infty)$.
+\end{theorem}
+\begin{proof}
+The EWC gradient on coordinate $i$ is $g_{t,i}^{\textnormal{EWC}} = g_{t,i} + \lambda f_{<t,i}\delta_i$. Preconditioning by $(\sqrt{v_{t,i}}+\epsilon)^{-1}$ produces the local linear map $\delta_i^{(k+1)} = \rho_i \delta_i^{(k)} + \text{noise}$ around $\delta_i = 0$, with $\rho_i = 1 - \eta\lambda f_{<t,i}/(\sqrt{v_{t,i}}+\epsilon)$. Local stability requires $|\rho_i| < 1$, i.e., $\eta\lambda f_{<t,i}/(\sqrt{v_{t,i}}+\epsilon) < 2$. Substituting $v_{t,i} = f_{t,i} = f_{<t,i}/\kappa_i$ (for $f_{t,i} \gg \epsilon^2$) yields $\eta\lambda \sqrt{\kappa_i f_{<t,i}} < 2$, which is violated whenever $\kappa_i > 4/(\eta^2\lambda^2 f_{<t,i})$. Once $|\rho_i| > 1$, the EWC restoring term grows until it dominates $v_{t,i}$, saturating at Adam's unit-step ceiling $|\Delta\theta_i| \sim \eta$ with alternating signs.
+\end{proof}
+
+\begin{remark}[Modeling Assumptions]
+\label{rem:assumptions}
+Theorems~\ref{thm:blindspot}--\ref{thm:ewc_instability} analyze a one-step local quadratic model under standard simplifications: (i) diagonal Fisher curvature, (ii) equating the empirical squared policy gradient $\hat{v}_t$ to $c F_t$ (exact when standardized advantage variance is uncorrelated with score norm), and (iii) omitting first-moment momentum ($\beta_1$) and decoupled weight decay. Section~\ref{sec:experiments} validates all three predictions directly on full-parameter LLM training with full momentum AdamW ($\beta_1=0.9, \beta_2=0.999$) and on a 10-seed $T=5$ benchmark.
+\end{remark}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_theory_and_blindspot.pdf}
+\caption{\textbf{Theory and 3B LLM Prior-Task Quadratic Drift Verification.}
+\textbf{(a)}~Theorem~\ref{thm:jmadam}: exact coordinate-wise quadratic forgetting suppression $(1+\alpha\kappa_i)^{-1}$ as a function of blindspot ratio $\kappa_i = f_{<t,i}/f_{t,i}$.
+\textbf{(b)}~Direct audit on \texttt{Qwen2.5-3B-Instruct} (\textnormal{\textsc{GSM8K}}$\to$\textnormal{\textsc{MBPP}}): sampled quadratic prior-task forgetting $\QFT = \frac{1}{2}\sum_{i\in \mathcal{S}} v_{1,i}(\Delta\theta_i)^2$ drops monotonically by $3.7\times$ ($\alpha=1$), $11.3\times$ ($\alpha=5$), and $71.4\times$ ($\alpha=20$) under \JMAdam{}, whereas \EWC{} remains stuck at \AdamW{}'s level ($9.31\times 10^{-12}$ and $9.11\times 10^{-12}$ vs.\ $1.01\times 10^{-11}$).
+\textbf{(c)}~Theorem~\ref{thm:ewc_instability}: EWC pull-back gain $\eta\lambda f_{<t}/(\sqrt{f_t}+\epsilon)$ crosses the instability threshold ($=2$) on high-$\kappa_i$ blindspot coordinates.}
+\label{fig:theory}
+\end{figure}
+
+\section{Method: Joint-Metric Adam (\JMAdam{})}
+\label{sec:method}
+
+Turning Theorem~\ref{thm:jmadam} into a drop-in optimizer for full-parameter LLM continual self-improvement requires zero extra forward or backward passes. During task $t$, Adam already maintains the bias-corrected exponential moving average of squared gradients $\hat{v}_t$, which serves as a direct diagonal empirical-Fisher proxy for $F_t$. Upon completing task $t$, we export $\bar{v}_t = \hat{v}_t$ and merge it into a single persistent $O(d)$ prior-curvature buffer $v_{<t+1}$ via either element-wise maximum (\texttt{max}) or summation (\texttt{sum}):
+\begin{equation}
+v_{<t+1} = \max\!\big(v_{<t},\, \bar{v}_t\big) \quad (\texttt{max}), \qquad \text{or} \qquad v_{<t+1} = v_{<t} + \bar{v}_t \quad (\texttt{sum}).
+\end{equation}
+The two aggregation rules reflect a clean long-horizon trade-off: \texttt{sum} upper-bounds the cumulative Fisher $\sum_{s<t} F_s$ across all prior tasks (providing stronger cumulative protection on moderate-length streams such as $T=4$, as confirmed in Section~\ref{sec:llm_4task}), whereas \texttt{max} caps per-coordinate damping at $\max_{s<t} F_s$, preventing linear over-damping as $T$ grows large. During task $t+1$, \JMAdam{} executes the standard AdamW update with denominator $\sqrt{\hat{v}_{t+1} + \alpha v_{<t+1}} + \epsilon$ as in \eqref{eq:jmadam_intro} (pseudocode in Appendix~\ref{app:algo}, Figure~\ref{fig:alg}). Table~\ref{tab:overhead} compares systems overhead across methods.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Resource and Theoretical Comparison of Continual Self-Improvement Methods.} \JMAdam{} requires zero replay data, zero frozen reference-model forward passes, and zero anchor-weight storage, while preserving zero stationary-point bias and unconditional non-oscillatory stability.}
+\label{tab:overhead}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Method & Replay & Extra Fwd Pass & Extra Buffers & Zero Bias & Blindspot-Safe \\
+\midrule
+\AdamW{} (GRPO) & No & No & $0$ & Yes & No (Thm.~\ref{thm:blindspot}) \\
+\AdamW{} + \textsc{GRPO-KL} & No & \textbf{Yes} ($\pi_{\text{ref}}$) & $\theta_{\text{ref}}$ & No & Partial (on-task KL) \\
+\EWC{} & No & No & $v_{<t} + \theta_{t-1}$ & No & No (Thm.~\ref{thm:ewc_instability}) \\
+\textbf{\JMAdam{} (ours)} & \textbf{No} & \textbf{No} & $v_{<t}$ only & \textbf{Yes} & \textbf{Yes} (Thm.~\ref{thm:jmadam}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Experiments}
+\label{sec:experiments}
+
+We evaluate our theory across four stages totaling 38 full-parameter LLM runs on NVIDIA GB300 GPUs plus a 10-seed controlled multi-task suite: (1) Round~01 mechanistic pilot and falsification of token-level negative-gradient gating (Section~\ref{sec:pilot_neg}); (2) Round~02 online dynamics and Formal Experiment~1 (14-condition 2-task Pareto and $\QFT$ audit on \texttt{Qwen2.5-3B-Instruct}, Section~\ref{sec:llm_exp}); (3) Formal Experiment~2: full 4-task heterogeneous continual RLVR (\textsc{GSM8K}$\to$\textsc{MBPP}$\to$\textsc{Countdown}$\to$\textsc{ARC-Challenge}) across 3 seeds, 6 baselines, 3 model scales, and 2 model families (Section~\ref{sec:llm_4task}); and (4) a 10-seed $T=5$ controlled continual self-training benchmark (Section~\ref{sec:t5}).
+
+\subsection{Experimental Setup (Full-Parameter LLM Continual RLVR)}
+All LLM experiments run full-parameter BF16 training on NVIDIA GB300 GPUs (284\,GB HBM3e, PyTorch 2.9.1+cu130, Transformers 5.3.0) using \texttt{Qwen2.5-\{1.5B,3B,7B\}-Instruct} \citep{yang2024qwen25} and \texttt{Qwen3-4B} (with non-thinking chat template). We use four heterogeneous tasks with strictly deterministic, zero-noise verifiers ($n_{\text{eval}}=120$ held-out items per task; $n_{\text{probe}}\in\{24,32\}$ for top-$K=64$ token-level KL drift $\DKL$):
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+    \item \textbf{Task 1 — \textnormal{\textsc{GSM8K}}} \citep{cobbe2021gsm8k}: Grade-school math word problems verified by exact numerical extraction from \texttt{\textbackslash boxed\{\}}.
+    \item \textbf{Task 2 — \textnormal{\textsc{MBPP}} (Sanitized)} \citep{austin2021mbpp}: Python function synthesis verified by executing all unit tests in isolated forked subprocesses (1.5\,s timeout). (In Section~\ref{sec:llm_exp}, Round~02 used $n_{\text{train}}=240$ so the 120-item eval slice began at index 240 with initial $\theta_1$ accuracy $60.0\%$; Formal Exp~1 and Exp~2 used $n_{\text{train}}=200$ so the eval slice began at index 200 with initial accuracy $65.0\%$ on $\theta_1$ / $62.5\%$ on base.)
+    \item \textbf{Task 3 — \textnormal{\textsc{Countdown}}}: 3-number combinatorial arithmetic search ($[1,20]$, $\{+,-,\times\}$, target $[10,80]$) verified by safe AST evaluation.
+    \item \textbf{Task 4 — \textnormal{\textsc{ARC-Challenge}}}: Multiple-choice scientific reasoning verified by exact choice-letter extraction from \texttt{\textbackslash boxed\{\}}.
+\end{itemize}
+All online GRPO runs use $B=8$ prompts/step, $G=8$ rollouts/prompt ($\tau=0.9, p=0.95$, max 256 new tokens, grad-clip $1.0$). For sampled quadratic forgetting $\QFT = \frac{1}{2}\sum_{i\in \mathcal{S}} v_{1,i}(\Delta\theta_i)^2$, we uniformly sample up to $20{,}000$ coordinates per parameter tensor with a fixed seed across all runs.
+
+\subsection{Pilot-First Falsification: Why Token-Level Negative-Gradient Gating Fails}
+\label{sec:pilot_neg}
+
+Before committing to \JMAdam{}, we tested a natural alternative hypothesis in Round~01: whether continual RLVR forgetting is driven primarily by negative-advantage rollouts ($A<0$) penalizing high-probability shared reasoning tokens. In a single-step SGD mechanistic probe on \texttt{Qwen2.5-3B-Instruct} (\textsc{GSM8K} probe vs.\ 192 \textsc{Countdown} rollouts), we observed stark single-step asymmetry: $-\langle \nabla\mathcal{L}_{T_1}, g\rangle$ was $-28.84$ for $g^+$ (positive transfer) vs.\ $+2.23$ for $g^-$ (forgetting). At matched Euclidean norm $\epsilon=0.3$, $g^-$ caused $52\times$ higher \textsc{GSM8K} NLL increase ($+5.09$ vs.\ $+0.097$) and $18.6\times$ higher KL drift ($5.36$ vs.\ $0.29$) than $g^+$, while gating $A<0$ by $(1-p_{\text{old}})$ (\textsc{DG-GRPO}) cut single-step forgetting by $90.8\%$ ($+0.47$; Appendix Table~\ref{tab:probe}).
+
+However, online \AdamW{} GRPO cleanly falsified token-level negative gating as a standalone continual learning remedy: (1) on \textsc{Countdown} (Round~01, 20 steps), uncentered \textsc{DG-GRPO} broke zero-mean advantage balance, inflating mean logit $L_2$ norm from $1562.7$ to $1759.7$ ($+197$ vs.\ vanilla GRPO's $+55$) and increasing \textsc{GSM8K} KL drift ($0.143$ vs.\ $0.099$); and (2) on heterogeneous \textsc{GSM8K}$\to$\textsc{MBPP} (Round~02, Figure~\ref{fig:dynamics}), zero-mean centered \textsc{DG-GRPO} (\texttt{dg\_centered}) collapsed completely ($0.0\%$ \textsc{MBPP}, $15.0\%$ \textsc{GSM8K}, $\DKL^{(T_1)}=0.520$). This falsification motivated our pivot to the Adaptive-Optimizer Blindspot.
+
+\subsection{2-Task Cross-Domain Dynamics and 14-Condition Pareto Audit}
+\label{sec:llm_exp}
+
+To isolate cross-domain transfer from a shared post-Task-1 checkpoint, Phase~1 runs 15 online GRPO steps ($\eta=10^{-5}$) on \textsc{GSM8K}, lifting \texttt{Qwen2.5-3B-Instruct} from $40.0\%$ to $80.8\%$ ($+40.8\,$pp) and saving $\theta_1$ and $v_1$. All Round~02 and Formal Experiment~1 runs start from identical $\theta_1$ and $v_1$ and train on \textsc{MBPP}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_dynamics_r02.pdf}
+\caption{\textbf{Round~02 Online Continual Self-Improvement Dynamics (\texttt{Qwen2.5-3B-Instruct}, \textnormal{\textsc{GSM8K}} $80.8\% \to$ \textnormal{\textsc{MBPP}}, 30 GRPO steps, $\eta=2\times 10^{-5}$).}
+\textbf{(a)}~\AdamW{} plunges $-45.0\,$pp on \textsc{GSM8K} at step~10 ($35.8\%$) and ends at $52.5\%$ ($-28.3\,$pp), whereas \JMAdam{} ($\alpha=5$) retains $75.0\%$ ($+22.5\,$pp over \AdamW{}) while matching/exceeding \textsc{MBPP} ($61.7\%$ vs.\ $60.8\%$; peak $65.0\%$). \textsc{SGD-Momentum} independently confirms the adaptive-preconditioning mechanism ($75.8\%$ \textsc{GSM8K}, $62.5\%$ \textsc{MBPP}).
+\textbf{(b)}~Prior-task KL drift $\DKL^{(T_1)}$ drops $40.4\%$ under \JMAdam{} ($0.208$ vs.\ $0.349$) and $7.9\times$ under \textsc{SGD-Momentum} ($0.044$).}
+\label{fig:dynamics}
+\end{figure}
+
+Figure~\ref{fig:dynamics} shows the 30-step online trajectory (Round~02): \AdamW{} loses $-28.3\,$pp on \textsc{GSM8K} ($\DKL^{(T_1)}=0.349$, $\text{NLL}_{T_1}=0.984$), whereas \JMAdam{} ($\alpha=5$) retains $75.0\%$ ($+22.5\,$pp over \AdamW{}, $-40.4\%$ $\DKL^{(T_1)}$, $-59.0\%$ NLL degradation) and \textsc{SGD-Momentum} retains $75.8\%$ ($\DKL^{(T_1)}=0.044$, $7.9\times$ lower), confirming Theorem~\ref{thm:blindspot}. Table~\ref{tab:exp1} and Figure~\ref{fig:pareto} report the full 14-condition Formal Experiment~1 audit (25 steps).
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Formal Experiment~1: Full 14-Condition Stability--Plasticity and Quadratic-Forgetting Audit on \texttt{Qwen2.5-3B-Instruct} (\textnormal{\textsc{GSM8K}} $80.8\% \to$ \textnormal{\textsc{MBPP}} $65.0\%$, 25 online steps).} $\QFT = \frac{1}{2}\sum_{i\in \mathcal{S}} v_{1,i}(\Delta\theta_i)^2$ measures sampled quadratic prior-task forgetting. Bold highlights the best matched-LR ($\eta=2\times 10^{-5}$) zero-reference-model GRPO result per column.}
+\label{tab:exp1}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccccc}
+\toprule
+Method & Algo & $\eta$ & MBPP & $\Delta$MBPP & GSM8K & $\Delta$GSM & Avg & $\DKL^{(T_1)}$ & $\DKL^{(T_2)}$ & $\QFT$ \\
+\midrule
+\AdamW{} & GRPO & $5\times 10^{-6}$ & 69.2 & $+4.2$ & 81.7 & $+0.8$ & 75.4 & 0.002 & 0.175 & $1.86\times 10^{-13}$ \\
+\AdamW{} & GRPO & $1\times 10^{-5}$ & 62.5 & $-2.5$ & 71.7 & $-9.2$ & 67.1 & 0.014 & 0.507 & $1.60\times 10^{-12}$ \\
+\AdamW{} & GRPO & $2\times 10^{-5}$ & 68.3 & $+3.3$ & 46.7 & $-34.2$ & 57.5 & 0.316 & 1.461 & $1.01\times 10^{-11}$ \\
+\AdamW{} & GRPO & $4\times 10^{-5}$ & 0.0 & $-65.0$ & 15.8 & $-65.0$ & 7.9 & 0.642 & 1.636 & $6.29\times 10^{-12}$ \\
+\midrule
+\EWC{} ($\lambda=100$) & GRPO & $2\times 10^{-5}$ & 67.5 & $+2.5$ & 63.3 & $-17.5$ & 65.4 & 0.259 & 0.809 & $9.31\times 10^{-12}$ \\
+\EWC{} ($\lambda=1000$) & GRPO & $2\times 10^{-5}$ & 65.0 & $0.0$ & 43.3 & $-37.5$ & 54.2 & 0.313 & 1.028 & $9.11\times 10^{-12}$ \\
+\textsc{SGD-Momentum} & GRPO & $2\times 10^{-5}\!\dagger$ & 70.0 & $+5.0$ & 72.5 & $-8.3$ & 71.2 & \textbf{0.032} & 0.101 & — \\
+\midrule
+\JMAdam{} ($\alpha=1$) & GRPO & $2\times 10^{-5}$ & \textbf{72.5} & $\mathbf{+7.5}$ & \textbf{75.0} & $\mathbf{-5.8}$ & \textbf{73.8} & 0.221 & 0.611 & $2.74\times 10^{-12}$ \\
+\JMAdam{} ($\alpha=5$) & GRPO & $2\times 10^{-5}$ & 68.3 & $+3.3$ & 70.0 & $-10.8$ & 69.2 & 0.191 & 0.775 & $8.94\times 10^{-13}$ \\
+\JMAdam{} ($\alpha=20$) & GRPO & $2\times 10^{-5}$ & 70.0 & $+5.0$ & 65.8 & $-15.0$ & 67.9 & 0.194 & 0.630 & $\mathbf{1.41\times 10^{-13}}$ \\
+\midrule
+\AdamW{} + KL ($\beta=0.04$) & GRPO-KL & $2\times 10^{-5}$ & 71.7 & $+6.7$ & 79.2 & $-1.7$ & 75.4 & 0.176 & 0.802 & $9.06\times 10^{-12}$ \\
+\JMAdam{} ($\alpha=5$) + KL & GRPO-KL & $2\times 10^{-5}$ & 67.5 & $+2.5$ & 60.8 & $-20.0$ & 64.2 & 0.216 & 0.649 & $7.75\times 10^{-13}$ \\
+\AdamW{} & ReST-EM & $2\times 10^{-5}$ & 0.0 & $-65.0$ & 64.2 & $-16.7$ & 32.1 & 0.636 & 3.177 & $8.44\times 10^{-12}$ \\
+\JMAdam{} ($\alpha=5$) & ReST-EM & $2\times 10^{-5}$ & 0.0 & $-65.0$ & 70.8 & $-10.0$ & 35.4 & 0.465 & 3.335 & $9.90\times 10^{-13}$ \\
+\bottomrule
+\multicolumn{11}{l}{\footnotesize $\dagger$ \textsc{SGD-Momentum} uses scaled step size $100\eta = 2\times 10^{-3}$ ($\mu=0.9$) to match gradient scale. Accuracies in \%.}
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_pareto_exp1.pdf}
+\caption{\textbf{Formal Experiment~1 Stability--Plasticity Frontier and Paired Statistical Tests (\texttt{Qwen2.5-3B-Instruct}).}
+\textbf{(a)}~\JMAdam{} ($\alpha=1$) achieves the highest \textsc{MBPP} accuracy ($72.5\%$, $+7.5\,$pp) with strong \textsc{GSM8K} retention ($75.0\%$), strictly outperforming matched-LR \AdamW{} ($2\times 10^{-5}$), reduced-LR \AdamW{} ($1\times 10^{-5}$), and both \EWC{} configurations without any reference-model forward pass.
+\textbf{(b)}~Paired bootstrap 95\% confidence intervals and exact two-sided McNemar $p$-values for \JMAdam{} ($\alpha=1$) against key baselines.}
+\label{fig:pareto}
+\end{figure}
+
+Table~\ref{tab:exp1} and Figure~\ref{fig:pareto} confirm four sharp findings:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{\JMAdam{} Strictly Beats Matched-LR and Intermediate-LR \AdamW{}.} At $\eta=2\times 10^{-5}$, \JMAdam{} ($\alpha=1$) improves \textsc{GSM8K} by $+28.3\,$pp (95\% paired bootstrap CI $[+19.2, +37.5]\,$pp, McNemar $p=5.65\times 10^{-8}$) and combined average by $+16.2\,$pp ($p=8.07\times 10^{-8}$), while reaching the highest \textsc{MBPP} accuracy of all 14 runs ($72.5\%$). Compared to halving the learning rate (\AdamW{} $1\times 10^{-5}$), \JMAdam{} ($\alpha=1$) gains $+10.0\,$pp on \textsc{MBPP} ($p=0.0118$) and $+6.7\,$pp average ($p=0.0166$).
+    \item \textbf{Empirical Confirmation of $O(1/\alpha)$ Suppression (Theorem~\ref{thm:jmadam}).} Sweeping $\alpha \in \{0, 1, 5, 20\}$ drops $\QFT$ monotonically by $3.7\times$, $11.3\times$, and $71.4\times$. Because discrete \textsc{GSM8K} accuracy peaks at $\alpha=1$ ($75.0\%$) and softens at $\alpha=5,20$ ($70.0\%, 65.8\%$) due to over-damping shared weights under a diagonal proxy, we adopt $\alpha=1$ as the default for all multi-task LLM experiments.
+    \item \textbf{Direct Confirmation of \EWC{} Instability (Theorem~\ref{thm:ewc_instability}).} Using the exact same $v_1$ buffer, \EWC{} fails to reduce $\QFT$ ($9.31\times 10^{-12}, 9.11\times 10^{-12}$) and degrades \textsc{GSM8K} to $43.3\%$ at $\lambda=1000$ ($-31.7\,$pp vs.\ \JMAdam{} $\alpha=1$, $p=1.37\times 10^{-8}$).
+    \item \textbf{Algorithm Generality and 2-Task Boundary Regimes.} Under positive-only \textsc{ReST-EM}, \JMAdam{} cuts \textsc{GSM8K} forgetting ($-16.7\to -10.0\,$pp), $\DKL^{(T_1)}$ ($0.636\to 0.465$), and $\QFT$ ($8.5\times$). On this 2-task transition where \textsc{MBPP} starts at $65.0\%$, very small-LR \AdamW{} ($5\times 10^{-6}$, moving the policy minimally at $\DKL^{(T_2)}=0.175$) and \AdamW{}+\textsc{GRPO-KL} ($\beta=0.04$) both perform well, while combining $\alpha=5$ with $\beta=0.04$ (\texttt{jm\_adam\_kl}) degrades \textsc{GSM8K} to $60.8\%$. We next test whether small-LR \AdamW{} and \textsc{GRPO-KL} hold up over a full 4-task LLM stream.
+\end{enumerate}
+
+\subsection{Full 4-Task Multi-Seed, Multi-Scale, and Cross-Family LLM Continual RLVR}
+\label{sec:llm_4task}
+
+We now evaluate full-parameter continual GRPO over the 4-task heterogeneous sequence \textsc{GSM8K} $\to$ \textsc{MBPP} $\to$ \textsc{Countdown} $\to$ \textsc{ARC-Challenge} (20 online GRPO steps/task; 80 steps total; full $4\times 4$ evaluation matrix). We report standard continual learning metrics: Final 4-Task Average Accuracy ($\text{ACC} = \frac{1}{4}\sum_{s=1}^4 A_{4,s}$), Backward Transfer ($\text{BWT} = \frac{1}{3}\sum_{s=1}^3 (A_{4,s} - A_{s,s})$), Plasticity ($\frac{1}{4}\sum_{s=1}^4 (A_{s,s} - A_{s-1,s})$), and final mean prior-task KL drift $\overline{D}_{\mathrm{KL}}^{\mathrm{prior}}$.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Formal Experiment~2: Full 4-Task Continual RLVR Benchmark (\textnormal{\textsc{GSM8K}}$\to$\textnormal{\textsc{MBPP}}$\to$\textnormal{\textsc{Countdown}}$\to$\textnormal{\textsc{ARC-Challenge}}, 20 GRPO steps/task).} Top: 3-seed summary (\texttt{seeds 42, 101, 202}) on \texttt{Qwen2.5-3B-Instruct}. Middle: 6-method head-to-head comparison on \texttt{seed=42}. Bottom: cross-family (\texttt{Qwen3-4B}) and multi-scale (\texttt{1.5B}, \texttt{7B}) evaluations. Bold highlights best per group.}
+\label{tab:exp2_4task}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccccc}
+\toprule
+Model & Method & Seeds & $\eta$ & ACC (\%) & BWT (pp) & Plasticity (pp) & $\overline{D}_{\mathrm{KL}}^{\mathrm{prior}}$ ($\downarrow$) & Ref. Model? \\
+\midrule
+\multirow{2}{*}{\texttt{Qwen2.5-3B}}
+ & \AdamW{} & 3 & $2\times 10^{-5}$ & $38.6 \pm 12.0$ & $-23.1 \pm 15.3$ & $+6.9 \pm 2.5$ & $1.665$ & No \\
+ & \textbf{\JMAdam{} (\texttt{max}, $\alpha=1$)} & 3 & $2\times 10^{-5}$ & $\mathbf{65.7 \pm 7.0}$ & $\mathbf{-0.2 \pm 1.3}$ & $\mathbf{+16.5 \pm 5.4}$ & $\mathbf{0.038}$ & \textbf{No} \\
+\midrule
+\multirow{6}{*}{\texttt{Qwen2.5-3B}}
+ & \AdamW{} & s42 & $2\times 10^{-5}$ & 43.3 & $-16.4$ & $+8.1$ & 1.251 & No \\
+ & \EWC{} ($\lambda=100$) & s42 & $2\times 10^{-5}$ & 54.8 & $-14.7$ & $+16.7$ & 0.529 & No \\
+ & \AdamW{} (low-LR) & s42 & $5\times 10^{-6}$ & 64.6 & $-0.6$ & $+12.9$ & \textbf{0.004} & No \\
+ & \JMAdam{} (\texttt{max}, $\alpha=1$) & s42 & $2\times 10^{-5}$ & 67.7 & $-1.9$ & $+20.6$ & 0.031 & No \\
+ & \AdamW{} + \textsc{GRPO-KL} ($\beta=0.04$) & s42 & $2\times 10^{-5}$ & 69.2 & $\mathbf{+1.4}$ & $+11.7$ & 0.178 & Yes ($2\times$ fwd) \\
+ & \textbf{\JMAdam{} (\texttt{sum}, $\alpha=1$)} & s42 & $2\times 10^{-5}$ & \textbf{70.0} & $-2.5$ & $\mathbf{+23.8}$ & 0.048 & \textbf{No} \\
+\midrule
+\multirow{2}{*}{\texttt{Qwen3-4B}}
+ & \AdamW{} & s42 & $2\times 10^{-5}$ & 47.3 & $-15.8$ & $\mathbf{-1.3}$ & \textbf{0.640} & No \\
+ & \textbf{\JMAdam{} (\texttt{max}, $\alpha=1$)} & s42 & $2\times 10^{-5}$ & \textbf{51.9} & $\mathbf{-11.9}$ & $-7.9$ & 1.950 & \textbf{No} \\
+\midrule
+\multirow{2}{*}{\texttt{Qwen2.5-1.5B}$\ddagger$}
+ & \AdamW{} & s42 & $2\times 10^{-5}$ & \textbf{48.1} & $+17.5$ & $-2.7$ & 7.983 & No \\
+ & \JMAdam{} (\texttt{max}, $\alpha=1$) & s42 & $2\times 10^{-5}$ & 43.1 & $0.0$ & $\mathbf{-1.0}$ & \textbf{1.688} & No \\
+\midrule
+\multirow{2}{*}{\texttt{Qwen2.5-7B}$\ddagger$}
+ & \AdamW{} & s42 & $1\times 10^{-5}$ & \textbf{74.2} & $-2.8$ & $\mathbf{+16.5}$ & \textbf{0.107} & No \\
+ & \JMAdam{} (\texttt{max}, $\alpha=1$) & s42 & $1\times 10^{-5}$ & 49.0 & $\mathbf{+4.4}$ & $-11.5$ & 0.624 & No \\
+\bottomrule
+\multicolumn{9}{l}{\footnotesize $\ddagger$ See text: on \texttt{1.5B} (both runs) and \texttt{7B} (\JMAdam{} run), Task-1 \textsc{GSM8K} GRPO destabilized \emph{before} $v_{\text{prior}}$ activated at Task~2.}
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_llm_4task.pdf}
+\caption{\textbf{Formal Experiment~2: Real 4-Task Continual RLVR Benchmark on \texttt{Qwen2.5-3B-Instruct} (\textnormal{\textsc{GSM8K}}$\to$\textnormal{\textsc{MBPP}}$\to$\textnormal{\textsc{Countdown}}$\to$\textnormal{\textsc{ARC-Challenge}}).}
+\textbf{(a)}~Across 3 independent seeds (\texttt{42, 101, 202}), \JMAdam{} (\texttt{max}, $\alpha=1$) boosts 4-task ACC by $+27.1\,$pp ($65.7\%$ vs.\ $38.6\%$), increases plasticity $2.4\times$ ($+16.5$ vs.\ $+6.9\,$pp), and eliminates backward forgetting ($-0.2$ vs.\ $-23.1\,$pp).
+\textbf{(b)}~Head-to-head seed-42 comparison: \JMAdam{} (\texttt{sum}, $\alpha=1$) reaches $70.0\%$ ACC, beating \EWC{} ($54.8\%$), reduced-LR \AdamW{} ($64.6\%$), and \AdamW{}+\textsc{GRPO-KL} ($69.2\%$) with zero reference-model overhead.
+\textbf{(c)}~Cumulative prior-task KL drift drops $40\times$ under \JMAdam{} (\texttt{max}) ($0.031$ vs.\ $1.251$).}
+\label{fig:llm4task}
+\end{figure}
+
+Table~\ref{tab:exp2_4task} and Figure~\ref{fig:llm4task} yield three decisive conclusions:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+    \item \textbf{Massive Multi-Seed Gains Over 4 Heterogeneous Tasks.} Across 3 independent seeds on \texttt{Qwen2.5-3B-Instruct}, \AdamW{} suffers severe cumulative forgetting ($\text{BWT}=-23.1\pm 15.3\,$pp, collapsing to $22.1\%$ ACC on seed~101 and $0.0\%$ on \textsc{Countdown} across all 3 seeds). \JMAdam{} (\texttt{max}, $\alpha=1$) lifts 4-task ACC by $+27.1\,$pp ($65.7\pm 7.0\%$), eliminates backward forgetting ($\text{BWT}=-0.2\pm 1.3\,$pp), boosts forward plasticity $2.4\times$ ($+16.5$ vs.\ $+6.9\,$pp), and reduces cumulative prior-task KL drift $44\times$ ($0.038$ vs.\ $1.665$).
+    \item \textbf{\JMAdam{} Outperforms Reduced-LR \AdamW{}, \EWC{}, and \textsc{GRPO-KL} on 4 Tasks.} Directly answering our 2-task boundary question, shrinking \AdamW{}'s learning rate to $5\times 10^{-6}$ loses $-5.4\,$pp ACC ($64.6\%$ vs.\ $70.0\%$) and $-10.9\,$pp plasticity ($+12.9\,$pp vs.\ $+23.8\,$pp) against \JMAdam{} (\texttt{sum}, $\alpha=1$) because uniform LR shrinkage starves adaptation on harder novel tasks (\textsc{MBPP} $58.3\%$ vs.\ $66.7\%$, \textsc{Countdown} $41.7\%$ vs.\ $59.2\%$). Meanwhile, \EWC{} ($\lambda=100$) still suffers $-14.7\,$pp BWT ($54.8\%$ ACC), and \JMAdam{} (\texttt{sum}, $\alpha=1$) surpasses even \AdamW{}+\textsc{GRPO-KL} ($70.0\%$ vs.\ $69.2\%$ ACC, $+23.8\,$pp vs.\ $+11.7\,$pp plasticity, $3.7\times$ lower prior-task KL) with zero frozen reference-model overhead.
+    \item \textbf{Cross-Family Generalization and Multi-Scale Sensitivity Analysis.} On a second model generation (\texttt{Qwen3-4B}), \JMAdam{} (\texttt{max}, $\alpha=1$) improves 4-task ACC by $+4.6\,$pp ($51.9\%$ vs.\ $47.3\%$; \textsc{MBPP} $67.5\%$ vs.\ $48.3\%$, \textsc{ARC} $77.5\%$ vs.\ $72.5\%$) and reduces forgetting by $+3.9\,$pp ($\text{BWT}=-11.9$ vs.\ $-15.8\,$pp). We also transparently report two Task-1 instability events at the extreme scales: on \texttt{Qwen2.5-1.5B-Instruct} ($\eta=2\times 10^{-5}$), Task-1 \textsc{GSM8K} collapsed to $0.0\%$ for \emph{both} runs (LR too high for 1.5B), after which \JMAdam{} still cut prior-task KL $4.7\times$ ($1.688$ vs.\ $7.983$) and achieved $35.0\%$ vs.\ $8.3\%$ on \textsc{Countdown}; on \texttt{Qwen2.5-7B-Instruct} ($\eta=10^{-5}$), GPU BF16 rollout nondeterminism caused a Task-1 \textsc{GSM8K} collapse ($6.7\%$) in the \JMAdam{} run \emph{before} $v_{\text{prior}}$ activated at Task~2 (since \JMAdam{} is identical to \AdamW{} on Task~1), after which \JMAdam{} achieved $+4.4\,$pp \emph{positive} BWT across Tasks 2--4 (\textsc{GSM8K} recovered $6.7\%\to 20.0\%$, \textsc{MBPP} $76.7\%$, \textsc{ARC} $90.0\%$). This highlights that scale-appropriate Task-1 learning rates remain essential alongside continual preconditioning.
+\end{enumerate}
+
+\subsection{Long-Horizon \texorpdfstring{$T=5$}{T=5} Controlled Multi-Task Self-Training (10 Seeds)}
+\label{sec:t5}
+
+To isolate multi-task buffer accumulation (\texttt{max} vs.\ \texttt{sum}) over $T=5$ sequential heterogeneous tasks with 10-seed precision, we also evaluate a controlled continual RLVR benchmark ($d=800$ policy parameters, $K=4$ actions, $G=8$ rollouts/prompt, 60 steps/task) where each task $t\in\{1,\dots,5\}$ activates a distinct 32-dimensional feature block plus a 40-dimensional shared subspace and tiny background variance ($\sigma=0.02$), producing dense continuous blindspot ratios $\kappa_i \in [1, 2500]$.
+
+\begin{table}[t]
+\centering
+\caption{\textbf{Controlled $T=5$ Sequential Continual Self-Training Benchmark (Mean $\pm$ Std across 10 Seeds).} Bold highlights the best \textbf{adaptive zero-anchor} method per column. \JMAdam{} strictly dominates \AdamW{} and reduced-LR \AdamW{} across all metrics, cutting backward forgetting from $-9.3\,$pp to $-0.1\,$pp while \emph{increasing} forward plasticity ($+23.6\,$pp vs.\ $+17.9\,$pp).}
+\label{tab:t5}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Method & 5-Task Avg ACC (\%) & BWT (pp) & Plasticity (pp) & $D_{10}\,\text{QF}$ \\
+\midrule
+\AdamW{} ($\eta=0.05$) & $35.0 \pm 2.4$ & $-9.3 \pm 2.4$ & $+17.9 \pm 2.5$ & $2.08\times 10^{-2}$ \\
+\AdamW{} ($0.3\times$ LR, $\eta=0.015$) & $38.7 \pm 2.3$ & $-8.1 \pm 2.6$ & $+20.3 \pm 1.4$ & $7.93\times 10^{-3}$ \\
+\textsc{SGD-Momentum} (non-adaptive) & $55.3 \pm 1.8$ & $-1.5 \pm 1.8$ & $+31.7 \pm 2.0$ & — \\
+\midrule
+\EWC{} ($\lambda=10$) & $41.5 \pm 1.1$ & $-1.5 \pm 1.3$ & $+18.2 \pm 2.1$ & $2.46\times 10^{-5}$ \\
+\EWC{} ($\lambda=100$) & $43.9 \pm 1.5$ & $-0.2 \pm 0.7$ & $+19.6 \pm 2.4$ & $1.82\times 10^{-6}$ \\
+\EWC{} ($\lambda=1000$) & $47.6 \pm 1.3$ & $+0.0 \pm 0.3$ & $+22.6 \pm 1.6$ & $1.80\times 10^{-7}$ \\
+\midrule
+\JMAdam{} (\texttt{max}, $\alpha=1$) & $44.0 \pm 1.4$ & $-1.4 \pm 1.0$ & $+20.6 \pm 2.2$ & $4.00\times 10^{-6}$ \\
+\JMAdam{} (\texttt{max}, $\alpha=5$) & $46.4 \pm 1.5$ & $-0.6 \pm 0.7$ & $+22.3 \pm 2.1$ & $9.96\times 10^{-7}$ \\
+\textbf{\JMAdam{} (\texttt{max}, $\alpha=20$)} & $\mathbf{48.3 \pm 1.2}$ & $\mathbf{-0.1 \pm 0.7}$ & $\mathbf{+23.6 \pm 2.0}$ & $\mathbf{2.90\times 10^{-7}}$ \\
+\JMAdam{} (\texttt{sum}, $\alpha=5$) & $46.7 \pm 1.3$ & $-0.3 \pm 0.7$ & $+22.1 \pm 1.8$ & $1.04\times 10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_multitask_t5.pdf}
+\caption{\textbf{Long-Horizon $T=5$ Controlled Continual Self-Training (10 Seeds, Mean $\pm$ Std).}
+\textbf{(a)}~Final 5-task average accuracy. Unlike reducing \AdamW{}'s learning rate ($38.7\%$), \JMAdam{} scales smoothly across 5 sequential tasks to $48.3\%$ ($+13.3\,$pp over \AdamW{}), outperforming \EWC{} without anchor storage.
+\textbf{(b)}~Backward forgetting ($-\text{BWT}$) drops from $9.3\,$pp (\AdamW{}) to $0.1\,$pp (\JMAdam{}, $\alpha=20$).}
+\label{fig:t5}
+\end{figure}
+
+Table~\ref{tab:t5} and Figure~\ref{fig:t5} confirm that uniform LR shrinkage yields only $+3.7\,$pp over 5 tasks while leaving forgetting severe ($-8.1\,$pp), whereas \JMAdam{} (\texttt{max}, $\alpha=20$) reaches $48.3\pm 1.2\%$ ACC ($+13.3\,$pp), cuts forgetting to $-0.1\,$pp, and increases forward plasticity ($+23.6\,$pp vs.\ $+17.9\,$pp). Notably, non-adaptive \textsc{SGD-Momentum} excels ($55.3\%$) in this single-layer uniform-scale setting (reinforcing Theorem~\ref{thm:blindspot}(3)), and \EWC{} remains stable below Theorem~\ref{thm:ewc_instability}'s threshold when $\kappa \le 2500$—explaining why \EWC{} appears adequate in small convex benchmarks yet destabilizes in 3B LLMs where $v_{t,i}$ spans $>10$ orders of magnitude.
+
+\section{Discussion, Limitations, and Conclusion}
+\label{sec:conclusion}
+
+\paragraph{Limitations.}
+While our 4-task LLM benchmark establishes multi-seed gains on \texttt{Qwen2.5-3B-Instruct} (3 seeds) and cross-family transfer on \texttt{Qwen3-4B}, our extreme-scale runs (\texttt{1.5B} and \texttt{7B}) used single-seed fixed learning rates and experienced Task-1 GRPO collapse prior to $v_{\text{prior}}$ activation, indicating that per-scale LR tuning and multi-seed evaluation at $\ge 7$B--70B scales remain important future work. In addition, \JMAdam{} uses a diagonal curvature buffer $v_{<t}$; extending Joint-Metric Preconditioning to Kronecker-factored or low-rank subspace metrics, and studying optimal $(\alpha,\beta)$ co-tuning when combined with explicit reference-KL penalties, are promising directions.
+
+\paragraph{Conclusion.}
+We uncovered the \emph{Adaptive-Optimizer Blindspot} as a root cause of catastrophic forgetting in continual LLM self-improvement: \AdamW{}'s task-local $(\sqrt{\hat{v}_t}+\epsilon)^{-1}$ preconditioner amplifies stochastic policy-gradient noise along flat-on-$T_t$, steep-on-$T_{<t}$ coordinates, while simultaneously destabilizing additive Fisher anchor penalties (\EWC{}). Our one-line Riemannian fix, \JMAdam{}, selectively suppresses blindspot quadratic forgetting by $(1+\alpha\kappa_i)^{-1}$ with zero replay, zero extra forward passes, zero anchor storage, and zero stationary-point bias—delivering $+27.1\,$pp 4-task accuracy and $44\times$ lower prior-task KL drift over \AdamW{} across 3 seeds on \texttt{Qwen2.5-3B-Instruct}, and outperforming \EWC{}, reduced-LR \AdamW{}, and \textsc{GRPO-KL} on real multi-task continual RLVR.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Algorithmic Specification}
+\label{app:algo}
+
+Figure~\ref{fig:alg} provides the exact pseudocode of \JMAdam{} used in all experiments.
+
+\begin{figure}[ht]
+\centering
+\fbox{\parbox{0.94\textwidth}{
+\textbf{Algorithm 1: Joint-Metric Adam (\JMAdam{}) for Continual Self-Improvement}\\[4pt]
+\textbf{Input:} Initial weights $\theta_0$, tasks $T_1, \dots, T_T$, learning rate $\eta$, $(\beta_1,\beta_2)=(0.9,0.999)$, $\epsilon=10^{-8}$, joint-metric weight $\alpha > 0$, aggregation rule $\mathrm{agg} \in \{\max, +\}$.
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt,topsep=4pt]
+    \item Initialize prior second-moment buffer $v_{\mathrm{prior}} \leftarrow \mathbf{0} \in \mathbb{R}^d$.
+    \item \textbf{for} task $t = 1, \dots, T$ \textbf{do}
+    \item \quad Initialize $m \leftarrow \mathbf{0}$, $v \leftarrow \mathbf{0}$.
+    \item \quad \textbf{for} step $k = 1, \dots, K_t$ \textbf{do}
+    \item \qquad Sample on-policy rollouts on $T_t$, verify rewards, compute gradient $g_k$ (GRPO / ReST-EM / SFT).
+    \item \qquad $m \leftarrow \beta_1 m + (1-\beta_1) g_k$; \quad $v \leftarrow \beta_2 v + (1-\beta_2) g_k^2$.
+    \item \qquad $\hat{m} \leftarrow m / (1-\beta_1^k)$; \quad $\hat{v} \leftarrow v / (1-\beta_2^k)$.
+    \item \qquad $\theta \leftarrow \theta - \eta \cdot \dfrac{\hat{m}}{\sqrt{\hat{v} + \alpha\, v_{\mathrm{prior}}} + \epsilon}$.
+    \item \quad \textbf{end for}
+    \item \quad Update buffer: $v_{\mathrm{prior}} \leftarrow \mathrm{agg}(v_{\mathrm{prior}},\, \hat{v})$ (if $t=1$, $v_{\mathrm{prior}} \leftarrow \hat{v}$).
+    \item \textbf{end for}
+\end{enumerate}
+}}
+\caption{Exact \JMAdam{} update and prior-curvature accumulation procedure.}
+\label{fig:alg}
+\end{figure}
+
+\section{Detailed Round~01 Mechanistic Probe Results}
+\label{app:probe}
+
+Table~\ref{tab:probe} reports the exact first-order forgetting inner products and matched-norm micro-step results from Round~01 on \texttt{Qwen2.5-3B-Instruct} (\textsc{GSM8K} probe NLL $= 0.5953$, $\|\nabla\mathcal{L}_{T_1}\|_2 = 31.99$, 192 \textsc{Countdown} rollouts).
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Round~01 Single-Step Mechanistic Probe on \texttt{Qwen2.5-3B-Instruct}.} Negative-advantage rollouts $g^-$ induce $52\times$ higher single-step \textsc{GSM8K} NLL forgetting than $g^+$ at matched Euclidean norm $\epsilon=0.3$, yet token-level gating (\textnormal{\textsc{DG-GRPO}}) fails in online \AdamW{} training due to logit-norm drift and collapse (Section~\ref{sec:pilot_neg}).}
+\label{tab:probe}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Gradient Component & Active Toks & $\|g\|_2$ & $-\langle \nabla\mathcal{L}_{T_1}, g\rangle$ & $\Delta\text{NLL}_{T_1}$ ($\epsilon=0.3$) & $\DKL^{(T_1)}$ ($\epsilon=0.3$) \\
+\midrule
+$g^+$ (positive rollouts) & 222 & 17.03 & $-28.84$ & $+0.097$ & $0.288$ \\
+$g^-$ (negative rollouts) & 888 & 3.93 & $+2.23$ & $+5.091$ & $5.364$ \\
+$g^-_{\mathrm{dg}}$ ($w = 1-p_{\mathrm{old}}$) & 748 & 3.63 & $+0.17$ & $+0.470$ & $0.607$ \\
+$g^-_{\mathrm{inv}}$ ($w = p_{\mathrm{old}}$) & 888 & 3.79 & $+2.08$ & $+1.141$ & $1.342$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

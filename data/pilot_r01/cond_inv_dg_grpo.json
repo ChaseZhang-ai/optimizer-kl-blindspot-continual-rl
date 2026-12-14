@@ -1,0 +1,37 @@
+{
+  "condition": "inv_dg_grpo",
+  "model": "Qwen/Qwen2.5-3B-Instruct",
+  "lr": 1e-05,
+  "history": [
+    {
+      "step": 0,
+      "countdown_acc": 0.04,
+      "gsm8k_acc": 0.595,
+      "train_reward": null,
+      "probe_nll": 0.5953395813703537,
+      "probe_kl": 6.819518119982604e-06,
+      "probe_entropy": 0.19533873721957207,
+      "probe_logit_norm": 1562.6918334960938
+    },
+    {
+      "step": 10,
+      "countdown_acc": 0.365,
+      "gsm8k_acc": 0.66,
+      "train_reward": 0.4375,
+      "probe_nll": 0.6463697999715805,
+      "probe_kl": 0.15129569917917252,
+      "probe_entropy": 0.2827232703566551,
+      "probe_logit_norm": 1442.8578186035156
+    },
+    {
+      "step": 20,
+      "countdown_acc": 0.155,
+      "gsm8k_acc": 0.745,
+      "train_reward": 0.109375,
+      "probe_nll": 0.8049907684326172,
+      "probe_kl": 0.2595696896314621,
+      "probe_entropy": 0.2553921863436699,
+      "probe_logit_norm": 1542.2237548828125
+    }
+  ]
+}

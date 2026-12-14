@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying v03 manuscript and identify the artifact version used."
+title: "The Adaptive-Optimizer Blindspot in Continual Self-Improvement: Theory and Joint-Metric Preconditioning"
+type: software
+authors:
+  - name: "Anonymous Author(s)"
+repository-code: "https://github.com/ChaseZhang-ai/optimizer-kl-blindspot-continual-rl"
+version: "paper-v03"
+date-released: "2026-12-14"
+preferred-citation:
+  type: unpublished
+  title: "The Adaptive-Optimizer Blindspot in Continual Self-Improvement: Theory and Joint-Metric Preconditioning"
+  authors:
+    - name: "Anonymous Author(s)"
+  year: 2026
+  notes: "Manuscript v03"
+  url: "https://github.com/ChaseZhang-ai/optimizer-kl-blindspot-continual-rl/blob/main/paper/optimizer-kl-blindspot-continual-rl-v03.pdf"

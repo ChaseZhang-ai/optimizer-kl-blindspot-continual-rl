@@ -1,0 +1,8 @@
+{
+  "tag": "q25_3b_jmadam_s42",
+  "source": "v03 Table 3, Qwen2.5-3B, JM-Adam (max, alpha 1), s42. Rounded values transcribed from the paper. No item-level file is available.",
+  "avg_acc": 0.677,
+  "bwt": -0.019,
+  "plasticity": 0.206,
+  "final_prior_kl": 0.031
+}

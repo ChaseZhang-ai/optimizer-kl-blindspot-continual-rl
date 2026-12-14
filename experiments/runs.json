@@ -1,0 +1,786 @@
+{
+  "pilot_r01_dg_grpo": {
+    "script": "pilot_round01.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "dg_grpo",
+      "steps": 20,
+      "lr": 1e-05,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r01"
+    },
+    "output": "build/fresh/pilot_r01/cond_dg_grpo.json"
+  },
+  "pilot_r01_inv_dg_grpo": {
+    "script": "pilot_round01.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "inv_dg_grpo",
+      "steps": 20,
+      "lr": 1e-05,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r01"
+    },
+    "output": "build/fresh/pilot_r01/cond_inv_dg_grpo.json"
+  },
+  "pilot_r01_pos_only": {
+    "script": "pilot_round01.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "pos_only",
+      "steps": 20,
+      "lr": 1e-05,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r01"
+    },
+    "output": "build/fresh/pilot_r01/cond_pos_only.json"
+  },
+  "pilot_r01_vanilla": {
+    "script": "pilot_round01.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "vanilla",
+      "steps": 20,
+      "lr": 1e-05,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r01"
+    },
+    "output": "build/fresh/pilot_r01/cond_vanilla.json"
+  },
+  "pilot_r01_probe": {
+    "script": "pilot_round01.py",
+    "args": {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "probe",
+      "steps": 20,
+      "lr": 1e-05,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r01"
+    },
+    "output": "build/fresh/pilot_r01/mechanistic_probe.json"
+  },
+  "pilot_r02_task1": {
+    "script": "pilot_round02.py",
+    "args": {
+      "phase": "task1",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r02"
+    },
+    "output": "build/fresh/pilot_r02/phase1_summary.json"
+  },
+  "pilot_r02_adamw": {
+    "script": "pilot_round02.py",
+    "args": {
+      "phase": "task2",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "adamw",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "steps": 30,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r02"
+    },
+    "output": "build/fresh/pilot_r02/cond_adamw.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "pilot_r02_dg_centered": {
+    "script": "pilot_round02.py",
+    "args": {
+      "phase": "task2",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "dg_centered",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "steps": 30,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r02"
+    },
+    "output": "build/fresh/pilot_r02/cond_dg_centered.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "pilot_r02_jm_adam": {
+    "script": "pilot_round02.py",
+    "args": {
+      "phase": "task2",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "jm_adam",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "steps": 30,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r02"
+    },
+    "output": "build/fresh/pilot_r02/cond_jm_adam.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "pilot_r02_sgd_m": {
+    "script": "pilot_round02.py",
+    "args": {
+      "phase": "task2",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "condition": "sgd_m",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "steps": 30,
+      "seed": 42,
+      "out_dir": "build/fresh/pilot_r02"
+    },
+    "output": "build/fresh/pilot_r02/cond_sgd_m.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_kl": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_kl",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo_kl",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_kl.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_lr1e-5": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_lr1e-5",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 1e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_lr1e-5.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_lr2e-5": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_lr2e-5",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_lr2e-5.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_lr4e-5": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_lr4e-5",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 4e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_lr4e-5.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_lr5e-6": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_lr5e-6",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 5e-06,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_lr5e-6.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "adamw_restem": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "adamw_restem",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "rest_em",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/adamw_restem.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "ewc_lam100": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "ewc_lam100",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "ewc_adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/ewc_lam100.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "ewc_lam1000": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "ewc_lam1000",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "ewc_adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 1000.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/ewc_lam1000.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "jm_adam_a1": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "jm_adam_a1",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/jm_adam_a1.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "jm_adam_a20": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "jm_adam_a20",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 20.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/jm_adam_a20.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "jm_adam_a5": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "jm_adam_a5",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/jm_adam_a5.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "jm_adam_kl": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "jm_adam_kl",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo_kl",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/jm_adam_kl.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "jm_adam_restem": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "jm_adam_restem",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "rest_em",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/jm_adam_restem.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "sgd_m": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "sgd_m",
+      "mode": "exp1_pareto",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "sgd_m",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 25,
+      "task1_ckpt": "build/fresh/pilot_r02/task1_ckpt",
+      "out_dir": "build/fresh/exp1_pareto"
+    },
+    "output": "build/fresh/exp1_pareto/sgd_m.json",
+    "requires": [
+      "build/fresh/pilot_r02/task1_ckpt/config.json",
+      "build/fresh/pilot_r02/task1_ckpt/v1.pt"
+    ]
+  },
+  "q25_1.5b_adamw_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_1.5b_adamw_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_1.5b_adamw_s42.json"
+  },
+  "q25_1.5b_jmadam_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_1.5b_jmadam_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_1.5b_jmadam_s42.json"
+  },
+  "q25_3b_adamw_kl_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_adamw_kl_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo_kl",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_adamw_kl_s42.json"
+  },
+  "q25_3b_adamw_lowlr_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_adamw_lowlr_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 5e-06,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_adamw_lowlr_s42.json"
+  },
+  "q25_3b_adamw_s101": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_adamw_s101",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 101,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_adamw_s101.json"
+  },
+  "q25_3b_adamw_s202": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_adamw_s202",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 202,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_adamw_s202.json"
+  },
+  "q25_3b_adamw_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_adamw_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_adamw_s42.json"
+  },
+  "q25_3b_ewc_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_ewc_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "ewc_adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_ewc_s42.json"
+  },
+  "q25_3b_jmadam_s101": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_jmadam_s101",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 101,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_jmadam_s101.json"
+  },
+  "q25_3b_jmadam_s202": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_jmadam_s202",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 202,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_jmadam_s202.json"
+  },
+  "q25_3b_jmadam_sum_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_jmadam_sum_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "sum",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_jmadam_sum_s42.json"
+  },
+  "q25_7b_adamw_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_7b_adamw_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 1e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_7b_adamw_s42.json"
+  },
+  "q25_7b_jmadam_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_7b_jmadam_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 1e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_7b_jmadam_s42.json"
+  },
+  "q3_4b_adamw_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q3_4b_adamw_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen3-4B",
+      "opt": "adamw",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 5.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q3_4b_adamw_s42.json"
+  },
+  "q3_4b_jmadam_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q3_4b_jmadam_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen3-4B",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q3_4b_jmadam_s42.json"
+  },
+  "q25_3b_jmadam_s42": {
+    "script": "continual_rlvr_engine.py",
+    "args": {
+      "tag": "q25_3b_jmadam_s42",
+      "mode": "exp2_4task",
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "opt": "jm_adam",
+      "algo": "grpo",
+      "lr": 2e-05,
+      "alpha": 1.0,
+      "ewc_lambda": 100.0,
+      "kl_beta": 0.04,
+      "seed": 42,
+      "steps": 20,
+      "agg": "max",
+      "tasks": "gsm8k,mbpp,countdown,arc",
+      "out_dir": "build/fresh/exp2_4task"
+    },
+    "output": "build/fresh/exp2_4task/q25_3b_jmadam_s42.json"
+  }
+}
