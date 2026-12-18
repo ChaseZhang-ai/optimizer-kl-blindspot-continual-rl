@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="256" viewBox="0 0 920 256" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>The 3B result reverses in the 7B run · Final four-task accuracy   /   Qwen2.5   /   The 7B run used a lower learning rate</title>
+<rect x="0" y="0" width="920" height="256" rx="16" fill="#f1f5fa"/>
+<text x="30" y="40" font-size="25" font-weight="700" text-anchor="start" fill="#15273e">The 3B result reverses in the 7B run</text>
+<text x="30" y="70" font-size="18" font-weight="400" text-anchor="start" fill="#455d74">Final four-task accuracy   /   Qwen2.5   /   The 7B run used a lower learning rate</text>
+<rect x="32" y="93" width="22" height="10" rx="3" fill="#677f9e"/>
+<text x="64" y="105" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">AdamW</text>
+<rect x="425" y="93" width="22" height="10" rx="3" fill="#7152b5"/>
+<text x="457" y="105" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">JM-Adam  ·  max</text>
+<text x="30" y="151" font-size="18" font-weight="700" text-anchor="start" fill="#15273e">3B  /  3 seeds</text>
+<rect x="214" y="130" width="218.476" height="13" rx="2" fill="#677f9e"/>
+<text x="442.476" y="143" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">38.6%</text>
+<rect x="214" y="151" width="371.862" height="13" rx="2" fill="#7152b5"/>
+<text x="595.862" y="164" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">65.7%</text>
+<text x="30" y="206" font-size="18" font-weight="700" text-anchor="start" fill="#15273e">7B  /  seed 42</text>
+<rect x="214" y="185" width="419.972" height="13" rx="2" fill="#677f9e"/>
+<text x="643.972" y="198" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">74.2%</text>
+<rect x="214" y="206" width="277.34" height="13" rx="2" fill="#7152b5"/>
+<text x="501.34" y="219" font-size="17" font-weight="700" text-anchor="start" fill="#15273e">49.0%</text>
+</svg>

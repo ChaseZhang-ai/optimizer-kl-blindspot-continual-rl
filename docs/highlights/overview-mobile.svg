@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="552" viewBox="0 0 480 552" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>+27.1 pp · Final accuracy gain across four tasks · Mean accuracy  /  higher is better</title>
+<rect x="0" y="0" width="480" height="552" rx="16" fill="#102137"/>
+<rect x="30" y="39" width="5" height="9" rx="2" fill="#bfaaff"/>
+<rect x="39" y="34" width="5" height="14" rx="2" fill="#bfaaff"/>
+<rect x="48" y="29" width="5" height="19" rx="2" fill="#bfaaff"/>
+<text x="68" y="47" font-size="16" font-weight="700" text-anchor="start" fill="#bfaaff">OPTIMIZATION   /   JM-ADAM</text>
+<text x="28" y="128" font-size="65" font-weight="700" text-anchor="start" fill="#f7fbff">+27.1 pp</text>
+<text x="31" y="172" font-size="24" font-weight="700" text-anchor="start" fill="#f7fbff">Final accuracy gain</text>
+<text x="31" y="203" font-size="24" font-weight="700" text-anchor="start" fill="#f7fbff">across four tasks</text>
+<text x="31" y="244" font-size="17" font-weight="400" text-anchor="start" fill="#bfd0e0">Qwen2.5-3B  ·  Table 3  ·  Three seeds</text>
+<path d="M30 267L450 267" stroke="#30455d" stroke-width="1"/>
+<g transform="translate(10 268)">
+<text x="20" y="40" font-size="19" font-weight="700" text-anchor="start" fill="#f7fbff">Mean accuracy  /  higher is better</text>
+<text x="20" y="71" font-size="18" font-weight="400" text-anchor="start" fill="#f7fbff">AdamW  ·  3 seeds</text>
+<text x="435" y="71" font-size="20" font-weight="700" text-anchor="end" fill="#98afcc">38.6%</text>
+<rect x="20" y="83" width="415" height="12" rx="5" fill="#30455d"/>
+<rect x="20" y="83" width="160.19" height="12" rx="5" fill="#98afcc"/>
+<text x="20" y="124" font-size="18" font-weight="400" text-anchor="start" fill="#f7fbff">JM-Adam  ·  3 seeds</text>
+<text x="435" y="124" font-size="20" font-weight="700" text-anchor="end" fill="#bfaaff">65.7%</text>
+<rect x="20" y="136" width="415" height="12" rx="5" fill="#30455d"/>
+<rect x="20" y="136" width="272.655" height="12" rx="5" fill="#bfaaff"/>
+<text x="20" y="177" font-size="18" font-weight="400" text-anchor="start" fill="#f7fbff">AdamW  ·  2 complete seeds</text>
+<text x="435" y="177" font-size="20" font-weight="700" text-anchor="end" fill="#98afcc">36.25%</text>
+<rect x="20" y="189" width="415" height="12" rx="5" fill="#30455d"/>
+<rect x="20" y="189" width="150.438" height="12" rx="5" fill="#98afcc"/>
+<text x="20" y="230" font-size="18" font-weight="400" text-anchor="start" fill="#f7fbff">JM-Adam  ·  2 complete seeds</text>
+<text x="435" y="230" font-size="20" font-weight="700" text-anchor="end" fill="#bfaaff">64.69%</text>
+<rect x="20" y="242" width="415" height="12" rx="5" fill="#30455d"/>
+<rect x="20" y="242" width="268.464" height="12" rx="5" fill="#bfaaff"/>
+</g>
+</svg>
